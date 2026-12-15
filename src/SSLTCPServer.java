@@ -22,18 +22,32 @@ public class SSLTCPServer {
     }
 
 
-    private SSLContext createSSLContext(String keystorePath, String password) throws Exception {KeyStore ks = KeyStore.getInstance("PKCS12");
+    private SSLContext createSSLContext(String keystorePath, String password) {
 
-        try (FileInputStream fis = new FileInputStream(keystorePath)) {
-            ks.load(fis, password.toCharArray());
+        try {
+            // Load the PKCS12 keystore
+            KeyStore ks = KeyStore.getInstance("PKCS12");
+
+            try (FileInputStream fis = new FileInputStream(keystorePath)) {
+                ks.load(fis, password.toCharArray());
+            }
+
+            // Initialize the KeyManagerFactory
+            KeyManagerFactory kmf = KeyManagerFactory.getInstance("SunX509");
+            kmf.init(ks, password.toCharArray());
+
+            // Create and initialize the SSLContext
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(kmf.getKeyManagers(), null, null);
+
+            return context;
+
+        } catch (Exception e) {
+            System.err.println("SSLContext error: " + e.getMessage());
+            return null;
         }
-        KeyManagerFactory kmf = KeyManagerFactory.getInstance("SunX509");
-        kmf.init(ks, password.toCharArray());
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(kmf.getKeyManagers(), null, null); // no TrustManager: server side
-
-        return context;
     }
+
 
     // Start the SSL server
     public void launch() {
@@ -73,7 +87,7 @@ public class SSLTCPServer {
 
     public static void main(String[] args) {
 
-        SSLTCPServer server = new SSLTCPServer(8443,"keystorePath", "password");
+        SSLTCPServer server = new SSLTCPServer(8443,"/home/louis/Desktop/Cours/3_Informatique/3A_Reseaux_Java/Tps/Tp6/Java_For_Networks4/server.p12", "password123");
         server.launch();
     }
 }
