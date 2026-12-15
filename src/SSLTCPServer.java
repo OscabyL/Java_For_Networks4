@@ -10,11 +10,15 @@ import java.io.FileInputStream;
 public class SSLTCPServer {
 
     private int port;
+    private String keystorePath;
+    private String password;
     private int nextClientId = 0;
 
     // Constructor
     public SSLTCPServer(int port,String keystorePath, String password) {
         this.port = port;
+        this.keystorePath = keystorePath;
+        this.password = password;
     }
 
 
@@ -69,7 +73,7 @@ public class SSLTCPServer {
 
     public static void main(String[] args) {
 
-        SSLTCPServer server = new SSLTCPServer(8443, );
+        SSLTCPServer server = new SSLTCPServer(8443,"keystorePath", "password");
         server.launch();
     }
 }
