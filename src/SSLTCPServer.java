@@ -1,7 +1,11 @@
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLServerSocketFactory;
 import java.io.IOException;
-import java.net.Socket;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.KeyManagerFactory;
+import java.security.KeyStore;
+import java.io.FileInputStream;
 
 public class SSLTCPServer {
 
@@ -9,16 +13,31 @@ public class SSLTCPServer {
     private int nextClientId = 0;
 
     // Constructor
-    public SSLTCPServer(int port) {
+    public SSLTCPServer(int port,String keystorePath, String password) {
         this.port = port;
+    }
+
+
+    private SSLContext createSSLContext(String keystorePath, String password) throws Exception {KeyStore ks = KeyStore.getInstance("PKCS12");
+
+        try (FileInputStream fis = new FileInputStream(keystorePath)) {
+            ks.load(fis, password.toCharArray());
+        }
+        KeyManagerFactory kmf = KeyManagerFactory.getInstance("SunX509");
+        kmf.init(ks, password.toCharArray());
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(kmf.getKeyManagers(), null, null); // no TrustManager: server side
+
+        return context;
     }
 
     // Start the SSL server
     public void launch() {
 
         try {
-            // Create an SSL server socket factory
-            SSLServerSocketFactory factory = (SSLServerSocketFactory) SSLServerSocketFactory.getDefault();
+            // Create an SSL server socket factory with the new createSSLContext
+            SSLServerSocketFactory factory = createSSLContext(keystorePath, password).getServerSocketFactory();
+
 
             // Create the SSL server socket
             try (SSLServerSocket serverSocket = (SSLServerSocket) factory.createServerSocket(port)) {
@@ -29,7 +48,8 @@ public class SSLTCPServer {
                 while (true) {
 
                     // Accept a new client connection
-                    Socket clientSocket = serverSocket.accept();
+                    SSLSocket clientSocket = (SSLSocket) serverSocket.accept();
+
 
                     // Assign a unique ID to the client
                     int clientId = ++nextClientId;
@@ -49,7 +69,7 @@ public class SSLTCPServer {
 
     public static void main(String[] args) {
 
-        SSLTCPServer server = new SSLTCPServer(8443);
+        SSLTCPServer server = new SSLTCPServer(8443, );
         server.launch();
     }
 }
