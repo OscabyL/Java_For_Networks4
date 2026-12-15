@@ -86,8 +86,7 @@ public class SSLTCPServer {
     }
 
     public static void main(String[] args) {
-
-        SSLTCPServer server = new SSLTCPServer(8443,"/home/louis/Desktop/Cours/3_Informatique/3A_Reseaux_Java/Tps/Tp6/Java_For_Networks4/server.p12", "password123");
+        SSLTCPServer server = new SSLTCPServer(8443,"Java_For_Networks4/server.p12", "password123");
         server.launch();
     }
 }
