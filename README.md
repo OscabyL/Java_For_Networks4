@@ -136,7 +136,7 @@ On the server side, we can see the received messages and the TLS protocol used f
 
 ![Step5_SSL_Server.png](Images/Step5_SSL_Server.png)
 
-Note: with trustAll set to true, the messages are encrypted but the identity of the server is not verified. We only use this mode for the test.
+Note : the communication is encrypted, but the client does not check the server certificate in this mode.
 
 ### Step 6
 
@@ -144,7 +144,7 @@ We change the last argument to false and launch the client again. This time, the
 
 ![Step6_Handshake_Failed.png](Images/Step6_Handshake_Failed.png)
 
-Why does the handshake fail? Our certificate is self-signed and Java does not trust it by default.
+We obtain this error because our certificate is self-signed and Java does not trust it by default.
 
 To solve the problem, we export the certificate from server.p12 using the following command:
 
@@ -182,21 +182,18 @@ We launch the client with trustAll still set to false. This time, the connection
 
 ### Step 7
 
-We use Wireshark on the loopback interface to capture the communication between the client and the server. We apply the following filter:
-
-```text
-tcp.port == 8443
-```
-
-In this capture, we can see TLS 1.3 Application Data packets.
-
-![Step7_TLS_Capture.png](Images/Step7_TLS_Capture.png)
-
-We repeat the test with our normal TCP server from lab5. By using Follow TCP Stream, we can see the original message Hello Server and the echo. With TLS we cannot directly read the messages without the session keys.
+We do the same test with our normal TCP server. By using Follow TCP Stream, we can directly read the message Hello Server and the response from the server.
 
 ![Step7_TCP_Stream.png](Images/Step7_TCP_Stream.png)
 
-What information can we still see? The IP addresses, the TCP ports, the size of the packets and the time when they are sent. The content of the messages is protected by TLS.
+With TLS, the messages are still exchanged but we cannot read their content directly in Wireshark.
+
+What information can we still see ?
+
+- IP addresses
+- TCP ports
+- Packet sizes
+- Transmission time
 
 ## Optional : A minimal secure chat
 
@@ -220,7 +217,7 @@ We launch the chat server on port 8444 and connect three clients. We send a mess
 
 ![Step8_Chat_Client3.png](Images/Step8_Chat_Client3.png)
 
-To disconnect a client, we use the /quit command.
+Finally, we use the /quit command to disconnect a client.
 
 ## Tests
 
