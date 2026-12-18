@@ -110,13 +110,11 @@ During the TLS handshake, the client and server negotiate a TLS version and a ci
 
 ## 3. SSL client
 
-From this part, we reorganized the project with Maven and Java packages. The first steps above describe our initial server. In the final version, we separated the TLS configuration into `SSLContextFactory`, the server into `SSLTCPServer` and the connection with each client into `ClientHandler`. We also added a `Main` class to launch the different modes from the terminal.
-
 ### Step 5
 
-We create an SSLClient based on the TCP client used in the previous lab. The client connects to the server by using an SSLSocket and starts the TLS handshake before sending messages.
+We create an SSLClient like the TCP client from lab3. The difference is that we now use an SSLSocket. We put the TLS configuration in the SSLContextFactory class.
 
-We first test the client with trustAll set to true. To do this, we use a TrustManager that accepts all certificates. The following code is the part that allows us to accept the self-signed certificate for our test:
+For the first test, we set trustAll to true. The method checkServerTrusted is empty so the client accepts our self-signed certificate.
 
 ```java
 public void checkServerTrusted(X509Certificate[] certificates,
@@ -124,97 +122,87 @@ public void checkServerTrusted(X509Certificate[] certificates,
 }
 ```
 
-We launch the server on port 8443 and start the client with the following arguments:
+We launch the server on port 8443, then we start the client with the following arguments:
 
 ```text
 client localhost 8443 true
 ```
 
-We send three messages to the server. As shown in the following figure, the server receives the messages and uses TLSv1.3 with the cipher suite TLS_AES_256_GCM_SHA384.
+We send some messages to the server and we receive the echo.
+
+![Step5_SSL_Client.png](Images/Step5_SSL_Client.png)
+
+On the server side, we can see the received messages and the TLS protocol used for the connection.
 
 ![Step5_SSL_Server.png](Images/Step5_SSL_Server.png)
 
-The server returns the message with the client address. Even if the communication is encrypted, the client does not check the identity of the server in this mode. This is why trustAll should only be used for testing.
+Note: with trustAll set to true, the messages are encrypted but the identity of the server is not verified. We only use this mode for the test.
 
 ### Step 6
 
-For the second test, we change the trustAll argument from true to false in order to verify the server certificate.
-
-```text
-client localhost 8443 false
-```
-
-At the beginning, the connection is not working. We obtain the following error:
+We change the last argument to false and launch the client again. This time, the TLS handshake fails.
 
 ![Step6_Handshake_Failed.png](Images/Step6_Handshake_Failed.png)
 
-Why does the handshake fail? Our certificate is self-signed and it is not present in the default Java trust store. The client refuses the TLS connection because it cannot find a trusted certification path.
+Why does the handshake fail? Our certificate is self-signed and Java does not trust it by default.
 
-To solve this problem, we export the certificate from server.p12 using keytool.
+To solve the problem, we export the certificate from server.p12 using the following command:
 
 ```bash
 keytool -exportcert -alias myserver -keystore server.p12 -storepass password123 -rfc -file server.crt
 ```
 
-Then we import the certificate into a new trust store:
+Then we import it in a new trust store:
 
 ```bash
 keytool -importcert -noprompt -alias myserver -file server.crt -storetype PKCS12 -keystore truststore.p12 -storepass trustpass
 ```
 
-We display the content of this file with the following command:
+We can check the content of truststore.p12 with keytool -list -v.
 
-```bash
-keytool -list -v -keystore truststore.p12 -storepass trustpass
-```
+![Step6_Truststore.png](Images/Step6_Truststore.png)
 
 What is the difference between the keystore and the trust store?
 
-- server.p12 contains the private key and the certificate of our server.
-- truststore.p12 contains the certificate that we want the client to trust. It does not contain the private key.
+- The server keystore contains the private key and the certificate.
+- The client trust store contains the trusted certificate, without the private key.
 
-To use the trust store, we add the following VM options to the client configuration in IntelliJ IDEA:
+To use the trust store in IDEA, we add the following VM options to the client:
 
 ```text
 -Djavax.net.ssl.trustStore=truststore.p12
 -Djavax.net.ssl.trustStorePassword=trustpass
 ```
 
-We keep trustAll set to false. With the correct trust store, the TLS handshake can now succeed without accepting all certificates. The client also checks that the server name matches the certificate.
+We launch the client with trustAll still set to false. This time, the connection is working and we can send messages to the server.
+
+![Step6_Handshake_Success.png](Images/Step6_Handshake_Success.png)
 
 ## 4. Is it really encrypted?
 
 ### Step 7
 
-We use Wireshark to check if the messages can be read on the network. Since our client and server are running on the same computer, we select the loopback interface and use the following filter:
+We use Wireshark on the loopback interface to capture the communication between the client and the server. We apply the following filter:
 
 ```text
 tcp.port == 8443
 ```
 
-We send several messages to the SSL server. In the capture, we notice TCP packets and TLS 1.3 Application Data instead of the original text.
+In this capture, we can see TLS 1.3 Application Data packets.
 
 ![Step7_TLS_Capture.png](Images/Step7_TLS_Capture.png)
 
-To compare the two cases, we reuse a normal TCP server from our previous lab (TP5). We send the message Hello Server and use the Follow TCP Stream option in Wireshark.
+We repeat the test with our normal TCP server from lab5. By using Follow TCP Stream, we can see the original message Hello Server and the echo. With TLS we cannot directly read the messages without the session keys.
 
-With normal TCP, we can directly read the message and the echo from the server. With TLS, we cannot directly read the same message in the captured stream without the session keys.
+![Step7_TCP_Stream.png](Images/Step7_TCP_Stream.png)
 
-![Step7_TCP_TLS_Comparison.png](Images/Step7_TCP_TLS_Comparison.png)
+What information can we still see? The IP addresses, the TCP ports, the size of the packets and the time when they are sent. The content of the messages is protected by TLS.
 
-What can an attacker on the network still see?
+## Optional : A minimal secure chat
 
-The IP addresses, TCP ports, packet sizes and timing of the packets are still visible. TLS protects the content of the application messages, but it does not hide all the information about the communication.
+We modify our server to manage a small chat. We create a ChatRoom class with a CopyOnWriteArrayList to keep the connected clients, because several threads can access the list at the same time.
 
-## 5. A minimal secure chat
-
-### Step 8
-
-In this part, we modify our multithreaded SSL server to create a small chat. We keep the original echo mode and add a chat mode.
-
-We create a ChatRoom class to store the connected clients. We use a CopyOnWriteArrayList because several threads can access the list at the same time.
-
-Instead of sending a message back to the same client, we send it to the other clients:
+When a client sends a message, the server sends it to the other clients instead of sending it back to the sender.
 
 ```java
 for (PrintWriter client : clients) {
@@ -224,130 +212,46 @@ for (PrintWriter client : clients) {
 }
 ```
 
-On the client side, we need to send and receive messages independently. A client can receive a message from another client even when it is not typing anything.
+On the client side, we separate the sending and reading of messages so a client can receive a message even if it is not typing.
 
-We use port 8444 for the chat server. For the testing mode, we launch three clients and use the same TLS configuration as for the SSL echo server.
+We launch the chat server on port 8444 and connect three clients. We send a message from one client and check the messages received on the other clients.
 
-Our network integration tests check that a message sent by one client is received by the other clients. We also check that the remaining clients can continue to communicate after one client leaves the room.
+![Step8_Chat_Client2.png](Images/Step8_Chat_Client2.png)
 
-To leave the chat, the client can use the /quit command.
+![Step8_Chat_Client3.png](Images/Step8_Chat_Client3.png)
 
-## 6. Command line arguments
+To disconnect a client, we use the /quit command.
 
-### Step 9
+## Tests
 
-We add a Main class to choose the application mode using the arguments given in the terminal.
-
-| Mode | Arguments |
-|---|---|
-| server | port keystore password |
-| client | host port trustAll |
-| chat-server | port keystore password |
-| chat-client | host port trustAll |
-
-We also check the arguments given by the user. For example, the port must be between 1 and 65535 and trustAll must be true or false. Otherwise, the application displays an error message and the available commands.
-
-## 7. Unit testing and code coverage
-
-### Step 10
-
-We use JUnit to test the application instead of repeating all the tests manually. At first, we test the functions of ChatRoom, the command line arguments and the SSL context.
-
-The tests are placed in src/test/java. We use temporary certificates in the tests so that the test suite does not depend on the certificate generated for the manual experiments.
-
-We then use JaCoCo to check the code coverage. At this step, we obtain an instruction coverage of 26%. We notice that the server and client packages are not covered by the first tests.
-
-![Step10_Initial_Coverage.png](Images/Step10_Initial_Coverage.png)
-
-### Step 11
-
-To improve this result, we add network integration tests. These tests start the server on an available port and connect clients automatically.
-
-We test the following cases:
-
-- Two clients connected to the SSL echo server.
-- Messages sent between three chat clients.
-- The SSL client in testing mode.
-- Rejection of an untrusted certificate.
-- Communication with a trusted certificate.
-
-After adding these tests, the instruction coverage increases from 26% to 83%.
-
-![Step11_Improved_Coverage.png](Images/Step11_Improved_Coverage.png)
-
-### Step 12
-
-Finally, we add more tests for the real SSL chat client, the server shutdown and the command line arguments with a missing keystore.
-
-The final suite contains 27 test methods. We obtain the following result with JaCoCo:
+We use JUnit to test the chat, the arguments, the SSL configuration and the communication between several clients. After adding the network tests, we run verify in Maven. We obtain 95% instruction coverage and 90% branch coverage with JaCoCo.
 
 ![Step12_Final_Coverage.png](Images/Step12_Final_Coverage.png)
 
-| Metric | Final result |
-|---|---:|
-| Instruction coverage | 95.49% (678/710) |
-| Branch coverage | 90.16% (55/61) |
-| Line coverage | 92.48% (209/226) |
-| Method coverage | 91.67% (33/36) |
-| Class coverage | 100% (7/7) |
+## JAR file
 
-We can notice that the instruction coverage reaches 95%, but some exception handling and other branches are still not covered. The coverage does not mean that all possible errors have been tested.
+We use Maven to create the JAR file (target/tp6.jar). In IDEA, we run clean and verify in the Maven window.
 
-## 8. Building and running the final application
+Before launching the server, we generate our own server.p12 as in Step 1, adding `-ext SAN=dns:localhost` to specify the server name. For certificate validation we also create truststore.p12 as in Step 6.
 
-### Step 13
-
-We use Maven to compile the project, run the tests and create an executable JAR file. Java 17 or higher is required. We performed the lab using Java 21.
-
-In IntelliJ IDEA, we open the project as a Maven project using pom.xml. We run clean and verify in the Maven Lifecycle window.
-If Maven is installed in the terminal, we can also use:
-
-```bash
-mvn clean verify
-```
-
-The JAR is created in target/tp6.jar and the JaCoCo report is available in target/site/jacoco/index.html.
-
-The following commands are executed from the root directory of the project.
-
-Before launching the application, create the server keystore using the command in Step 1, or use the following command for the final version. We add the server name localhost in the SAN extension:
-
-```bash
-keytool -genkeypair -alias myserver -keyalg RSA -keysize 2048 -validity 365 -storetype PKCS12 -keystore server.p12 -ext SAN=dns:localhost -dname "CN=localhost, OU=3RTS, O=ENSEA, L=Cergy, ST=France, C=FR" -storepass password123
-```
-
-To launch the server and the client in testing mode, we use two different terminals:
+We can launch the server and the client in two terminals:
 
 ```bash
 java -jar target/tp6.jar server 8443 server.p12 password123
-```
-
-```bash
 java -jar target/tp6.jar client localhost 8443 true
 ```
 
-For certificate validation, first create truststore.p12 using the commands in Step 6. Then launch the client:
+For the chat, we use the following commands:
+
+```bash
+java -jar target/tp6.jar chat-server 8444 server.p12 password123
+java -jar target/tp6.jar chat-client localhost 8444 true
+```
+
+For the client with certificate validation:
 
 ```bash
 java -Djavax.net.ssl.trustStore=truststore.p12 -Djavax.net.ssl.trustStorePassword=trustpass -jar target/tp6.jar client localhost 8443 false
 ```
 
-To use the secure chat, we launch the chat server on port 8444:
-
-```bash
-java -jar target/tp6.jar chat-server 8444 server.p12 password123
-```
-
-We open other terminals to launch the chat clients:
-
-```bash
-java -jar target/tp6.jar chat-client localhost 8444 true
-```
-
-For the verified chat mode, we can use:
-
-```bash
-java -Djavax.net.ssl.trustStore=truststore.p12 -Djavax.net.ssl.trustStorePassword=trustpass -jar target/tp6.jar chat-client localhost 8444 false
-```
-
-The passwords used here are only examples for the lab. For the final version each user should generate their own keystore and trust store, and the private key should not be committed to GitHub.
+The generated private key is not needed in Git for the final project. The keystore is generated locally before running the server.
