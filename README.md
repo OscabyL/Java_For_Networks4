@@ -182,18 +182,36 @@ We launch the client with trustAll still set to false. This time, the connection
 
 ### Step 7
 
-We do the same test with our normal TCP server. By using Follow TCP Stream, we can directly read the message Hello Server and the response from the server.
+In this part, we use Wireshark to compare the communication with and without TLS.
+
+First, we launch our normal TCP server and connect a client to it. We send the message "Hello Server" and use Follow TCP Stream in Wireshark to display the exchanged messages.
 
 ![Step7_TCP_Stream.png](Images/Step7_TCP_Stream.png)
 
-With TLS, the messages are still exchanged but we cannot read their content directly in Wireshark.
+As we can see in the figure, the message sent by the client and the response from the server are directly readable. The communication works, but the content is not protected.
+
+Then, we launch our SSL server and SSL client. We capture the packets on the loopback interface and apply the following filter:
+
+```text
+tcp.port == 8443
+```
+
+![Step7_TLS_Capture.png](Images/Step7_TLS_Capture.png)
+
+This time, we notice that Wireshark displays TLSv1.3 Application Data packets. We can no longer read the original messages directly without the TLS session keys.
+
+The client and the server are still communicating over TCP, but the data is encrypted by TLS before being transmitted.
 
 What information can we still see ?
 
-- IP addresses
-- TCP ports
-- Packet sizes
-- Transmission time
+- Source and destination IP addresses (127.0.0.1 in our case).
+- Source and destination TCP ports.
+- Packet sizes.
+- Transmission time.
+
+We can also notice some TCP ACK packets. TCP is still used to ensure the transport of the data, while TLS protects the content of the communication.
+
+The main difference between the two tests is that with normal TCP, we can directly read the exchanged messages. With TLS, we can observe the communication but not directly read its content.
 
 ## Optional : A minimal secure chat
 
