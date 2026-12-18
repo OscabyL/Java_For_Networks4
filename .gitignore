@@ -1,0 +1,21 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Build files
+target/
+out/
+*.class
+
+# Generated TLS files
+*.p12
+*.jks
+*.key
+*.crt
+
+# Log files
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
